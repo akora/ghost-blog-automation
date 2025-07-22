@@ -1,0 +1,205 @@
+---
+- name: Ghost Blog Installation and Configuration
+  hosts: droplets
+  become: yes
+  remote_user: "{{ ADMIN_USER }}"
+  vars_files:
+    - ../vars.yml
+    - ../ghost-vars.yml
+  
+  tasks:
+    - name: Check if Ghost is already installed
+      stat:
+        path: "{{ GHOST_INSTALL_DIR }}/package.json"
+      register: ghost_package_exists
+
+    - name: Display Ghost installation status
+      debug:
+        msg: "Ghost installed: {{ ghost_package_exists.stat.exists }}"
+
+    # Reset existing Ghost installation if needed
+    - name: Stop any running Ghost processes
+      shell: |
+        cd {{ GHOST_INSTALL_DIR }}
+        ghost stop || true
+      become_user: "{{ GHOST_USER }}"
+      ignore_errors: yes
+      when: ghost_package_exists.stat.exists
+
+    - name: Remove existing Ghost installation for reset
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}"
+        state: absent
+      when: ghost_package_exists.stat.exists
+
+    - name: Ensure Ghost installation directory is empty
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}"
+        state: absent
+
+    - name: Create fresh Ghost installation directory
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}"
+        state: directory
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        mode: '0755'
+
+    # Database setup
+    - name: Create Ghost database
+      mysql_db:
+        name: "{{ GHOST_DB_NAME }}"
+        state: present
+        login_user: root
+        login_password: "{{ GHOST_DB_ROOT_PASSWORD }}"
+        encoding: utf8mb4
+        collation: utf8mb4_unicode_ci
+
+    - name: Create Ghost database user
+      mysql_user:
+        name: "{{ GHOST_DB_USER }}"
+        password: "{{ GHOST_DB_PASSWORD }}"
+        priv: "{{ GHOST_DB_NAME }}.*:ALL"
+        state: present
+        login_user: root
+        login_password: "{{ GHOST_DB_ROOT_PASSWORD }}"
+        column_case_sensitive: false
+
+    # Ghost installation
+    - name: Install Ghost using Ghost CLI (this may take several minutes)
+      shell: |
+        cd {{ GHOST_INSTALL_DIR }}
+        ghost install --no-prompt --db mysql --dbhost localhost --dbuser {{ GHOST_DB_USER }} --dbpass {{ GHOST_DB_PASSWORD }} --dbname {{ GHOST_DB_NAME }} --url {{ GHOST_URL }}
+      become_user: "{{ GHOST_USER }}"
+      environment:
+        HOME: "/home/{{ GHOST_USER }}"
+      async: 600
+      poll: 10
+
+    - name: Create Ghost configuration file
+      template:
+        src: ../templates/ghost-config.production.json.j2
+        dest: "{{ GHOST_INSTALL_DIR }}/config.production.json"
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        mode: '0644'
+
+    - name: Verify Ghost installation
+      stat:
+        path: "{{ GHOST_INSTALL_DIR }}/package.json"
+      register: ghost_package_check
+
+    - name: Install Ghost dependencies (if needed)
+      shell: |
+        cd {{ GHOST_INSTALL_DIR }}
+        npm install --omit=dev
+      become_user: "{{ GHOST_USER }}"
+      environment:
+        HOME: "/home/{{ GHOST_USER }}"
+      when: ghost_package_check.stat.exists
+
+    # Database migration
+    - name: Run Ghost database migrations
+      shell: |
+        cd {{ GHOST_INSTALL_DIR }}
+        ghost setup migrate --no-prompt
+      become_user: "{{ GHOST_USER }}"
+      environment:
+        HOME: "/home/{{ GHOST_USER }}"
+        NODE_ENV: production
+
+    # Systemd service setup
+    # Ghost CLI handles systemd service creation automatically
+
+    - name: Wait for Ghost to start
+      wait_for:
+        port: "{{ GHOST_PORT }}"
+        host: localhost
+        timeout: 60
+
+    # Verification
+    - name: Test Ghost local access (expect redirect to HTTPS)
+      uri:
+        url: "http://localhost:{{ GHOST_PORT }}"
+        method: GET
+        timeout: 10
+        status_code: [200, 301, 302]  # Accept redirects as success
+      register: ghost_local_test
+
+    - name: Test Ghost admin setup page
+      uri:
+        url: "http://localhost:{{ GHOST_PORT }}/ghost/"
+        method: GET
+        timeout: 10
+        status_code: [200, 301, 302]  # Accept redirects as success
+      register: ghost_admin_test
+
+    - name: Get Ghost status
+      shell: |
+        cd {{ GHOST_INSTALL_DIR }}
+        ghost ls 2>/dev/null | grep -E '(running|stopped|error)' | head -1 | awk '{print $4}' || echo "unknown"
+      become: yes
+      become_user: "{{ GHOST_USER }}"
+      register: ghost_status_raw
+      
+    - name: Get Ghost version
+      shell: |
+        cd {{ GHOST_INSTALL_DIR }}
+        ghost ls 2>/dev/null | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+' | head -1 || echo "unknown"
+      become: yes
+      become_user: "{{ GHOST_USER }}"
+      register: ghost_version_raw
+
+    # Security configurations
+    - name: Set proper file permissions for Ghost
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}"
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        mode: '0755'
+        recurse: yes
+
+    - name: Secure Ghost configuration file
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}/config.production.json"
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        mode: '0600'
+
+    # Display deployment summary
+    - name: Display deployment summary
+      debug:
+        msg:
+          - "==========================================="
+          - "    GHOST DEPLOYMENT COMPLETE"
+          - "==========================================="
+          - ""
+          - "TECHNICAL DETAILS:"
+          - "  Ghost Version:     Latest stable ({{ GHOST_VERSION }})"
+          - "  Node.js Runtime:   {{ NODEJS_VERSION }}"
+          - "  Database:          MySQL {{ GHOST_DB_NAME }}"
+          - "  Installation Path: {{ GHOST_INSTALL_DIR }}"
+          - "  Service Manager:   Ghost CLI"
+          - "  Local Port:        {{ GHOST_PORT }}"
+          - ""
+          - "ACCESS INFORMATION:"
+          - "  Local URL:    http://{{ ansible_default_ipv4.address }}:{{ GHOST_PORT }}"
+          - "  Domain URL:   {{ GHOST_URL }}"
+          - "  Admin Panel:  {{ GHOST_URL }}/ghost/"
+          - ""
+          - "SECURITY STATUS:"
+          - "  Ghost Status:      {{ ghost_status_raw.stdout | default('unknown') }}"
+          - "  Ghost Version:     {{ ghost_version_raw.stdout | default('unknown') }}"
+          - "  Database User:     {{ GHOST_DB_USER }} (limited privileges)"
+          - "  File Permissions:  Secured (owner: {{ GHOST_USER }})"
+          - "  Service Status:    Enabled and managed by Ghost CLI"
+          - ""
+          - "NEXT STEPS:"
+          - "  1. Configure Nginx reverse proxy"
+          - "  2. Set up SSL/TLS certificates"
+          - "  3. Complete Ghost admin setup at /ghost/"
+          - "  4. Configure firewall rules"
+          - ""
+          - "IMPORTANT: Complete the Ghost setup wizard at:"
+          - "           {{ GHOST_URL }}/ghost/"
+          - "==========================================="

@@ -1,0 +1,132 @@
+---
+- name: Install Node.js 20.x LTS for Ghost
+  hosts: droplets
+  become: yes
+  remote_user: "{{ ADMIN_USER }}"
+  vars_files:
+    - ../vars.yml
+    - ../ghost-vars.yml
+
+  tasks:
+    - name: Check if Node.js 20.x is already installed
+      shell: |
+        if command -v node >/dev/null 2>&1; then
+          node --version
+        else
+          echo "not_installed"
+        fi
+      register: nodejs_version_check
+      changed_when: false
+
+    - name: Display current Node.js version if installed
+      debug:
+        msg: "Current Node.js version: {{ nodejs_version_check.stdout }}"
+      when: nodejs_version_check.stdout != "not_installed"
+
+    - name: Remove existing Node.js installations (if not v20.x)
+      apt:
+        name:
+          - nodejs
+          - npm
+        state: absent
+        purge: yes
+      when: nodejs_version_check.stdout != "not_installed" and not nodejs_version_check.stdout.startswith('v20.')
+
+    - name: Remove NodeSource repository if exists
+      file:
+        path: /etc/apt/sources.list.d/nodesource.list
+        state: absent
+
+    - name: Download NodeSource setup script for Node.js {{ NODEJS_VERSION }}
+      get_url:
+        url: "https://deb.nodesource.com/{{ NODEJS_SETUP_SCRIPT }}"
+        dest: /tmp/nodesource_setup.sh
+        mode: '0755'
+        timeout: 30
+
+    - name: Run NodeSource setup script
+      command: bash /tmp/nodesource_setup.sh
+      args:
+        creates: /etc/apt/sources.list.d/nodesource.list
+
+    - name: Update apt cache after adding NodeSource repository
+      apt:
+        update_cache: yes
+
+    - name: Install Node.js {{ NODEJS_VERSION }}
+      apt:
+        name:
+          - nodejs
+        state: present
+        update_cache: yes
+
+    - name: Verify Node.js installation
+      command: node --version
+      register: nodejs_final_version
+      changed_when: false
+
+    - name: Verify npm installation
+      command: npm --version
+      register: npm_version
+      changed_when: false
+
+    - name: Display installed versions
+      debug:
+        msg:
+          - "==========================================="
+          - "    NODE.JS INSTALLATION COMPLETE"
+          - "==========================================="
+          - ""
+          - "INSTALLED VERSIONS:"
+          - "  Node.js:  {{ nodejs_final_version.stdout }}"
+          - "  npm:      {{ npm_version.stdout }}"
+          - "==========================================="
+
+    - name: Install Ghost CLI globally (this may take a few minutes)
+      npm:
+        name: ghost-cli
+        global: yes
+        state: present
+      environment:
+        NPM_CONFIG_LOGLEVEL: warn
+      async: 300
+      poll: 10
+      when: GHOST_CLI_GLOBAL_INSTALL
+
+    - name: Verify Ghost CLI installation
+      shell: ghost --version 2>/dev/null | grep -o 'Ghost-CLI version: [0-9.]*' | cut -d' ' -f3
+      register: ghost_cli_version
+      changed_when: false
+      when: GHOST_CLI_GLOBAL_INSTALL
+
+    - name: Display Ghost CLI version
+      debug:
+        msg:
+          - "==========================================="
+          - "    GHOST CLI INSTALLATION COMPLETE"
+          - "==========================================="
+          - ""
+          - "GHOST CLI VERSION:"
+          - "  Ghost CLI:  {{ ghost_cli_version.stdout }}"
+          - "==========================================="
+      when: GHOST_CLI_GLOBAL_INSTALL
+
+    - name: Clean up setup script
+      file:
+        path: /tmp/nodesource_setup.sh
+        state: absent
+
+    - name: Create Ghost installation directory
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}"
+        state: directory
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        mode: '0755'
+
+    - name: Set proper ownership for Ghost directory
+      file:
+        path: "{{ GHOST_INSTALL_DIR }}"
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        recurse: yes

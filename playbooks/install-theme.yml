@@ -1,0 +1,90 @@
+---
+- name: Install Ghost Theme
+  hosts: droplets
+  become: yes
+  remote_user: "{{ ADMIN_USER }}"
+  vars_files:
+    - ../vars.yml
+    - ../ghost-vars.yml
+  
+  vars_prompt:
+    - name: theme_url
+      prompt: "Enter theme download URL (GitHub zip or direct download)"
+      private: no
+    - name: theme_name
+      prompt: "Enter theme name (folder name)"
+      private: no
+
+  tasks:
+    - name: Create temporary directory for theme download
+      tempfile:
+        state: directory
+        suffix: ghost_theme
+      register: temp_dir
+
+    - name: Download theme
+      get_url:
+        url: "{{ theme_url }}"
+        dest: "{{ temp_dir.path }}/theme.zip"
+        mode: '0644'
+
+    - name: Extract theme
+      unarchive:
+        src: "{{ temp_dir.path }}/theme.zip"
+        dest: "{{ temp_dir.path }}"
+        remote_src: yes
+
+    - name: Find extracted theme directory
+      find:
+        paths: "{{ temp_dir.path }}"
+        file_type: directory
+        excludes: "__MACOSX"
+      register: theme_dirs
+
+    - name: Copy theme to Ghost themes directory
+      copy:
+        src: "{{ theme_dirs.files[0].path }}/"
+        dest: "{{ GHOST_INSTALL_DIR }}/content/themes/{{ theme_name }}"
+        owner: "{{ GHOST_USER }}"
+        group: "{{ GHOST_GROUP }}"
+        mode: '0755'
+        remote_src: yes
+
+    - name: Install theme dependencies (if package.json exists)
+      npm:
+        path: "{{ GHOST_INSTALL_DIR }}/content/themes/{{ theme_name }}"
+        production: yes
+      become_user: "{{ GHOST_USER }}"
+      ignore_errors: yes
+
+    - name: Restart Ghost to recognize new theme
+      systemd:
+        name: "ghost_{{ GHOST_DOMAIN_NAME | replace('.', '-') }}"
+        state: restarted
+
+    - name: Clean up temporary files
+      file:
+        path: "{{ temp_dir.path }}"
+        state: absent
+
+    - name: Display installation success
+      debug:
+        msg:
+          - "==========================================="
+          - "    GHOST THEME INSTALLATION COMPLETE"
+          - "==========================================="
+          - ""
+          - "THEME DETAILS:"
+          - "  Theme Name:        {{ theme_name }}"
+          - "  Installation Path: {{ GHOST_INSTALL_DIR }}/content/themes/{{ theme_name }}"
+          - "  Owner:             {{ GHOST_USER }}:{{ GHOST_GROUP }}"
+          - "  Permissions:       755"
+          - ""
+          - "ACTIVATION STEPS:"
+          - "  1. Go to https://{{ GHOST_DOMAIN_NAME }}/ghost/"
+          - "  2. Navigate to Settings > Design"
+          - "  3. Select '{{ theme_name }}' from the theme dropdown"
+          - "  4. Click 'Activate' to apply the theme"
+          - ""
+          - "NOTE: Ghost service has been restarted to recognize the new theme"
+          - "==========================================="

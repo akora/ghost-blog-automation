@@ -1,0 +1,40 @@
+---
+# Ghost Blog Configuration Variables
+
+# Domain Configuration
+GHOST_USE_DOMAIN: true  # Switch to domain-based access
+GHOST_DOMAIN_NAME: "yourdomain.com"  # Primary domain
+GHOST_IP_ACCESS: true  # Keep IP access as fallback
+
+# Cloudflare Configuration
+CLOUDFLARE_SSL: true  # Enable Cloudflare HTTPS termination
+CLOUDFLARE_FLEXIBLE_SSL: true  # Cloudflare handles HTTPS, backend uses HTTP
+
+# IP Access Control (for production security)
+GHOST_BLOCK_IP_ACCESS: true  # Enable IP blocking and redirect to domain
+GHOST_IP_REDIRECT_TO_DOMAIN: true  # Redirect IP access to domain
+GHOST_IP_BLOCK_METHOD: "redirect"  # Options: "redirect", "block", "close"
+
+# Database Configuration  
+GHOST_DB_NAME: ghost_production
+GHOST_DB_USER: ghost_user
+GHOST_DB_PASSWORD: "your_secure_ghost_password"
+GHOST_DB_ROOT_PASSWORD: "your_secure_root_password"
+
+# Ghost Configuration
+GHOST_VERSION: "5.x"  # Latest stable
+GHOST_INSTALL_DIR: "/var/www/ghost"
+GHOST_PORT: 2368
+GHOST_URL: "http://yourdomain.com"  # Use HTTP for Cloudflare flexible SSL (Cloudflare handles HTTPS)
+# Note: Admin account must be created manually through Ghost setup wizard at /ghost/
+
+# Node.js Configuration
+NODEJS_VERSION: "20.x"  # Iron LTS
+NODEJS_SETUP_SCRIPT: "setup_20.x"
+
+# System Configuration
+GHOST_USER: "{{ ADMIN_USER }}"
+GHOST_GROUP: "{{ ADMIN_USER }}"
+
+# Ghost CLI Configuration
+GHOST_CLI_GLOBAL_INSTALL: true

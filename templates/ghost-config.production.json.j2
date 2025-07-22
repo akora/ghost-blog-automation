@@ -1,0 +1,46 @@
+{
+  "url": "{{ GHOST_URL }}",
+  "server": {
+    "port": {{ GHOST_PORT }},
+    "host": "127.0.0.1"
+  },
+  "database": {
+    "client": "mysql",
+    "connection": {
+      "host": "localhost",
+      "user": "{{ GHOST_DB_USER }}",
+      "password": "{{ GHOST_DB_PASSWORD }}",
+      "database": "{{ GHOST_DB_NAME }}",
+      "charset": "utf8mb4"
+    }
+  },
+  "mail": {
+    "transport": "Direct"
+  },
+  "logging": {
+    "transports": [
+      "file",
+      "stdout"
+    ]
+  },
+  "process": "systemd",
+  "paths": {
+    "contentPath": "{{ GHOST_INSTALL_DIR }}/content"
+  },
+  "security": {
+    "trustProxy": true,
+    "contentSecurityPolicy": {
+      "useDefaults": true,
+      "directives": {
+        "imgSrc": ["'self'", "data:", "https:"]
+      }
+    }
+  },
+  "spam": {
+    "user_login": {
+      "minWait": 600000,
+      "maxWait": 604800000,
+      "freeRetries": 2
+    }
+  }
+}

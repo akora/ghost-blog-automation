@@ -1,0 +1,172 @@
+---
+- name: Nginx Reverse Proxy Setup for Ghost
+  hosts: droplets
+  become: yes
+  remote_user: "{{ ADMIN_USER }}"
+  vars_files:
+    - ../vars.yml
+    - ../ghost-vars.yml
+  
+  tasks:
+    - name: Check if Nginx is installed
+      command: nginx -v
+      register: nginx_status
+      failed_when: false
+      changed_when: false
+
+    - name: Display Nginx status
+      debug:
+        msg: "Nginx status: {{ nginx_status.stderr.split(' ')[2] if nginx_status.rc == 0 else 'Not installed' }}"
+
+    - name: Check if Ghost site configuration exists
+      stat:
+        path: /etc/nginx/sites-available/ghost
+      register: ghost_site_exists
+
+    - name: Display Ghost site configuration status
+      debug:
+        msg: "Ghost site config exists: {{ ghost_site_exists.stat.exists }}"
+
+    # Clean up default configurations
+    - name: Remove default Nginx site
+      file:
+        path: "{{ item }}"
+        state: absent
+      ignore_errors: yes
+      loop:
+        - /etc/nginx/sites-available/default
+        - /etc/nginx/sites-enabled/default
+
+    - name: Remove existing Ghost site configuration for reset
+      file:
+        path: /etc/nginx/sites-available/ghost
+        state: absent
+      when: ghost_site_exists.stat.exists
+
+    - name: Remove existing Ghost site symlink
+      file:
+        path: /etc/nginx/sites-enabled/ghost
+        state: absent
+      when: ghost_site_exists.stat.exists
+
+    - name: Clear Ghost logs for fresh start
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/log/nginx/ghost_access.log
+        - /var/log/nginx/ghost_error.log
+      ignore_errors: yes
+      when: ghost_site_exists.stat.exists
+
+    # Install Nginx if not present
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+      when: nginx_status.rc != 0
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+      when: nginx_status.rc != 0
+
+    - name: Start and enable Nginx service
+      systemd:
+        name: nginx
+        state: started
+        enabled: yes
+
+    # Remove default site after installation to prevent duplicate default_server
+    - name: Remove default Nginx site (post-installation)
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/nginx/sites-available/default
+        - /etc/nginx/sites-enabled/default
+      ignore_errors: yes
+
+    # Configure Nginx security and rate limiting
+    - name: Create rate limiting configuration
+      template:
+        src: ../templates/nginx-rate-limiting.conf
+        dest: /etc/nginx/conf.d/rate-limiting.conf
+        owner: root
+        group: root
+        mode: '0644'
+        backup: yes
+      notify: reload nginx
+
+    # Configure Nginx for Ghost reverse proxy
+    - name: Create Ghost site configuration
+      template:
+        src: ../templates/nginx-ghost-cloudflare.conf.j2
+        dest: /etc/nginx/sites-available/ghost
+        owner: root
+        group: root
+        mode: '0644'
+        backup: yes
+      notify: reload nginx
+
+    - name: Enable Ghost site
+      file:
+        src: /etc/nginx/sites-available/ghost
+        dest: /etc/nginx/sites-enabled/ghost
+        state: link
+      notify: reload nginx
+
+    - name: Test Nginx configuration
+      command: nginx -t
+      register: nginx_test
+      changed_when: false
+
+    - name: Display Nginx configuration test result
+      debug:
+        msg: "Nginx configuration test: {{ 'PASSED' if nginx_test.rc == 0 else 'FAILED' }}"
+
+    - name: Fail if Nginx configuration is invalid
+      fail:
+        msg: "Nginx configuration test failed: {{ nginx_test.stderr }}"
+      when: nginx_test.rc != 0
+
+    # Verification
+    - name: Verify Nginx installation
+      command: nginx -v
+      register: nginx_version_final
+      changed_when: false
+
+    - name: Display Nginx version
+      debug:
+        msg: "Nginx installed: {{ nginx_version_final.stderr }}"
+
+    - name: Check Nginx service status
+      command: systemctl is-active nginx
+      register: nginx_service_status
+      changed_when: false
+
+    - name: Display Nginx service status
+      debug:
+        msg: "Nginx service status: {{ nginx_service_status.stdout }}"
+
+    - name: Test Ghost reverse proxy
+      uri:
+        url: "http://{{ ansible_default_ipv4.address }}"
+        method: GET
+        timeout: 10
+      register: ghost_proxy_test
+      failed_when: false
+
+    - name: Display Ghost proxy test result
+      debug:
+        msg: "Ghost reverse proxy: {{ 'WORKING' if ghost_proxy_test.status == 200 else 'FAILED - Status: ' + (ghost_proxy_test.status|string if ghost_proxy_test.status is defined else 'Connection failed') }}"
+
+    - name: Confirm Nginx setup
+      debug:
+        msg: "✅ Nginx reverse proxy setup complete! Ready for Ghost at http://{{ ansible_default_ipv4.address }}"
+
+  handlers:
+    - name: reload nginx
+      systemd:
+        name: nginx
+        state: reloaded

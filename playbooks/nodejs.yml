@@ -1,5 +1,5 @@
 ---
-- name: Install Node.js 20.x LTS for Ghost
+- name: Install Node.js 22.x LTS for Ghost
   hosts: droplets
   become: yes
   remote_user: "{{ ADMIN_USER }}"
@@ -8,7 +8,7 @@
     - ../ghost-vars.yml
 
   tasks:
-    - name: Check if Node.js 20.x is already installed
+    - name: Check if Node.js 22.x is already installed
       shell: |
         if command -v node >/dev/null 2>&1; then
           node --version
@@ -23,14 +23,14 @@
         msg: "Current Node.js version: {{ nodejs_version_check.stdout }}"
       when: nodejs_version_check.stdout != "not_installed"
 
-    - name: Remove existing Node.js installations (if not v20.x)
+    - name: Remove existing Node.js installations (if not v22.x)
       apt:
         name:
           - nodejs
           - npm
         state: absent
         purge: yes
-      when: nodejs_version_check.stdout != "not_installed" and not nodejs_version_check.stdout.startswith('v20.')
+      when: nodejs_version_check.stdout != "not_installed" and not nodejs_version_check.stdout.startswith('v22.')
 
     - name: Remove NodeSource repository if exists
       file:
@@ -94,7 +94,7 @@
       when: GHOST_CLI_GLOBAL_INSTALL
 
     - name: Verify Ghost CLI installation
-      shell: ghost --version 2>/dev/null | grep -o 'Ghost-CLI version: [0-9.]*' | cut -d' ' -f3
+      shell: "ghost --version 2>/dev/null | grep -o 'Ghost-CLI version: [0-9.]*' | cut -d' ' -f3"
       register: ghost_cli_version
       changed_when: false
       when: GHOST_CLI_GLOBAL_INSTALL

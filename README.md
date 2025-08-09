@@ -1,5 +1,113 @@
 # Ghost Blog Automation Setup
 
+## 📖 Project Overview
+
+This project provides **automated Ghost 6.0 blog deployment** on DigitalOcean Ubuntu 22.04 droplets using Ansible. It delivers a production-ready Ghost blog with comprehensive security, performance optimization, and modern web standards.
+
+### 🎯 What This Project Does
+
+- **Automated Ghost 6.0 Installation**: Latest Ghost version with Node.js 22.x LTS support
+- **Complete Infrastructure Setup**: MySQL database, Nginx reverse proxy, SSL/TLS configuration
+- **Production Security**: SSH hardening, firewall configuration, security headers, and access controls
+- **Cloudflare Integration**: Flexible SSL termination and CDN optimization
+- **Zero-Touch Deployment**: Single-command deployment from fresh droplet to production blog
+
+### 🚀 Key Features
+
+- **Ghost 6.0 Features**: Lexical editor, Collections, member recommendations, enhanced performance
+- **Security-First**: SSH key authentication, disabled root login, comprehensive firewall rules
+- **Modern Stack**: Node.js 22.x LTS, MySQL 8.0, Nginx with security headers
+- **Scalable Architecture**: Designed for production workloads with performance optimization
+- **Maintenance Tools**: Automated backup scripts, status monitoring, update procedures
+
+### 🛠️ Technology Stack
+
+- **CMS**: Ghost 6.0 (Latest)
+- **Runtime**: Node.js 22.x LTS
+- **Database**: MySQL 8.0
+- **Web Server**: Nginx (Reverse Proxy)
+- **OS**: Ubuntu 22.04 LTS
+- **Infrastructure**: DigitalOcean Droplets
+- **Automation**: Ansible Playbooks
+- **CDN/Security**: Cloudflare (Optional)
+
+### 📋 Prerequisites
+
+- DigitalOcean account with API access (`doctl` configured)
+- SSH key pair for server access
+- Domain name (optional, for production setup)
+- Cloudflare account (optional, for CDN/security)
+
+---
+
+## ⚙️ Configuration Required Before Deployment
+
+**IMPORTANT**: This repository uses generic placeholders that must be replaced with your actual values before deployment.
+
+### 🔧 Files to Configure
+
+#### 1. **`inventory`** - Server Connection Details
+
+```ini
+[droplets]
+droplet ansible_host=YOUR_SERVER_IP ansible_python_interpreter=/usr/bin/python3 ansible_ssh_private_key_file=~/.ssh/your_private_key
+```
+
+**Replace:**
+
+- `YOUR_SERVER_IP` → Your actual server IP address
+
+#### 2. **`vars.yml`** - Admin User & SSH Configuration
+
+```yaml
+ADMIN_USER: your_admin_username
+SSH_PUBLIC_KEY: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIYourPublicKeyHere your_email@example.com"
+SSH_PRIVATE_KEY_PATH: "~/.ssh/your_private_key"
+```
+
+**Replace:**
+
+- `your_admin_username` → Your desired admin username
+- `YourPublicKeyHere` → Your actual SSH public key
+- `your_email@example.com` → Your email address
+- `your_private_key` → Your SSH private key filename
+
+#### 3. **`ghost-vars.yml`** - Domain & Database Configuration
+
+```yaml
+GHOST_DOMAIN_NAME: "your-domain.com"
+GHOST_URL: "http://your-domain.com"
+GHOST_DB_PASSWORD: "your_secure_ghost_password"
+GHOST_DB_ROOT_PASSWORD: "your_secure_root_password"
+```
+
+**Replace:**
+
+- `your-domain.com` → Your actual domain name
+- `your_secure_ghost_password` → Strong password for Ghost database user
+- `your_secure_root_password` → Strong password for MySQL root user
+
+### 🔍 Placeholder Summary
+
+| **Placeholder** | **Replace With** | **Found In** |
+|----------------|------------------|--------------|
+| `YOUR_SERVER_IP` | Your droplet IP address | `inventory` |
+| `your_admin_username` | Your desired admin username | `vars.yml`, all examples |
+| `your-domain.com` | Your actual domain | `ghost-vars.yml`, examples |
+| `your_private_key` | Your SSH key filename | `vars.yml`, `inventory` |
+| `YourPublicKeyHere` | Your SSH public key | `vars.yml` |
+| `your_email@example.com` | Your email address | `vars.yml` |
+| `your_secure_*_password` | Strong passwords | `ghost-vars.yml` |
+
+### ⚠️ Security Notes
+
+- **Never commit real credentials** to version control
+- **Use strong passwords** (20+ characters) for database credentials
+- **Verify SSH key permissions** are correct (`chmod 600` for private keys)
+- **Test SSH connection** before running playbooks
+
+---
+
 ## Initial Setup (New Droplet)
 
 ### Get the IP address of the current / old droplet
@@ -23,17 +131,17 @@ doctl compute ssh-key list
 ### Destroy old VM
 
 ```bash
-doctl compute droplet delete homedevbox-ghost
+doctl compute droplet delete your-ghost-droplet
 ```
 
 ### Provision new VM
 
 ```bash
-doctl compute droplet create homedevbox-ghost \
+doctl compute droplet create your-ghost-droplet \
   --image ubuntu-22-04-x64 \
   --size s-1vcpu-2gb \
   --region fra1 \
-  --ssh-keys 36:d2:d8:a4:72:45:62:7c:75:3c:f4:b8:d5:a8:43:dd \
+  --ssh-keys YOUR_SSH_KEY_FINGERPRINT \
   --wait
 ```
 
@@ -52,15 +160,15 @@ sed -i '' 's/<old IP>/<new IP>/' ~/.ssh/config
 ```bash
 Host do-droplet
     HostName <new IP>  
-    User akora
-    IdentityFile ~/.ssh/do-droplet-key
+    User your_admin_username
+    IdentityFile ~/.ssh/your_private_key
 ```
 
 ### Update inventory with new IP
 
 ```bash
 [droplets]
-do-droplet ansible_host=<new IP> ansible_python_interpreter=/usr/bin/python3 ansible_ssh_private_key_file=~/.ssh/do-droplet-key
+do-droplet ansible_host=<new IP> ansible_python_interpreter=/usr/bin/python3 ansible_ssh_private_key_file=~/.ssh/your_private_key
 
 ```
 
@@ -73,7 +181,7 @@ do-droplet ansible_host=<new IP> ansible_python_interpreter=/usr/bin/python3 ans
 ## Test Connection
 
 ```bash
-ansible all -i inventory -m ping --private-key ~/.ssh/do-droplet-key
+ansible all -i inventory -m ping --private-key ~/.ssh/your_private_key
 ```
 
 ## Full Deployment Sequence
@@ -81,43 +189,43 @@ ansible all -i inventory -m ping --private-key ~/.ssh/do-droplet-key
 ### 1. Baseline Setup (User + System)
 
 ```bash
-ansible-playbook -i inventory playbooks/baseline.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/baseline.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### 2. Install MySQL Database
 
 ```bash
-ansible-playbook -i inventory playbooks/mysql.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/mysql.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### 3. Install Node.js 20.x LTS
 
 ```bash
-ansible-playbook -i inventory playbooks/nodejs.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/nodejs.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### 4. Install Ghost Blog
 
 ```bash
-ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### 5. Install Nginx Reverse Proxy
 
 ```bash
-ansible-playbook -i inventory playbooks/nginx.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/nginx.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### 6. Configure Firewall Security
 
 ```bash
-ansible-playbook -i inventory playbooks/firewall.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/firewall.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### 7. Harden SSH Security (⚠️ FINAL STEP)
 
 ```bash
-ansible-playbook -i inventory playbooks/ssh-security.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/ssh-security.yml --private-key ~/.ssh/your_private_key
 ```
 
 > **⚠️ WARNING**: After SSH hardening, root login is disabled. Use Phase 2 commands below.
@@ -128,15 +236,15 @@ ansible-playbook -i inventory playbooks/ssh-security.yml --private-key ~/.ssh/do
 
 ### DNS Configuration
 
-1. **A Record**: Point `homedevbox.com` to your server IP
+1. **A Record**: Point `your-domain.com` to your server IP
 2. **Proxy Status**: Enable Cloudflare proxy (orange cloud)
 3. **SSL Mode**: Set to "Flexible" in Cloudflare SSL/TLS settings
 
 ### DNS Propagation
 
 - DNS changes may take up to 24 hours to propagate globally
-- Test with different DNS servers: `dig @1.1.1.1 homedevbox.com`
-- For immediate testing, add to `/etc/hosts`: `104.21.43.171 homedevbox.com`
+- Test with different DNS servers: `dig @1.1.1.1 your-domain.com`
+- For immediate testing, add to `/etc/hosts`: `104.21.43.171 your-domain.com`
 
 ### SSL Configuration
 
@@ -150,7 +258,7 @@ ansible-playbook -i inventory playbooks/ssh-security.yml --private-key ~/.ssh/do
 
 Once your Ghost blog is deployed, access the admin panel at:
 
-**<https://homedevbox.com/ghost/>**
+**<https://your-domain.com/ghost/>**
 
 ### First-Time Setup
 
@@ -334,12 +442,12 @@ ssl_session_timeout 10m;
 
 ## 🔒 PHASE 2: Post-Hardening Operations (User Access)
 
-> **Note**: After SSH hardening, all commands must use `-u akora` (root login disabled)
+> **Note**: After SSH hardening, all commands must use `-u your_admin_username` (root login disabled)
 
 ## Test Connection (Post-Hardening)
 
 ```bash
-ansible all -i inventory -m ping --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m ping --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ## Site Management Commands
@@ -347,25 +455,25 @@ ansible all -i inventory -m ping --private-key ~/.ssh/do-droplet-key -u akora
 ### Get Ghost Status
 
 ```bash
-ansible all -i inventory -m shell -a "systemctl status ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "systemctl status ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ### Restart Ghost Service
 
 ```bash
-ansible all -i inventory -m shell -a "sudo systemctl restart ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo systemctl restart ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ### View Ghost Logs
 
 ```bash
-ansible all -i inventory -m shell -a "sudo journalctl -u ghost_homedevbox-com -f --lines=50" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo journalctl -u ghost_your-domain-com -f --lines=50" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ### Check Ghost Version
 
 ```bash
-ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost version" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost version" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ## Ghost Management
@@ -374,23 +482,23 @@ ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost version" --priv
 
 ```bash
 # Stop Ghost service
-ansible all -i inventory -m shell -a "sudo systemctl stop ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo systemctl stop ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Update Ghost
-ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost update" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost update" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Start Ghost service
-ansible all -i inventory -m shell -a "sudo systemctl start ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo systemctl start ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ### Backup Ghost Content
 
 ```bash
 # Export Ghost data
-ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost export" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost export" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Backup content directory
-ansible all -i inventory -m shell -a "sudo tar -czf /tmp/ghost-content-backup-$(date +%Y%m%d).tar.gz /var/www/ghost/content" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo tar -czf /tmp/ghost-content-backup-$(date +%Y%m%d).tar.gz /var/www/ghost/content" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ## Theme Management
@@ -399,13 +507,13 @@ ansible all -i inventory -m shell -a "sudo tar -czf /tmp/ghost-content-backup-$(
 
 ```bash
 # Download theme to themes directory
-ansible all -i inventory -m shell -a "cd /var/www/ghost/content/themes && wget https://github.com/TryGhost/Casper/archive/main.zip" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "cd /var/www/ghost/content/themes && wget https://github.com/TryGhost/Casper/archive/main.zip" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Extract and set permissions
-ansible all -i inventory -m shell -a "cd /var/www/ghost/content/themes && unzip main.zip && chown -R akora:akora Casper-main" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "cd /var/www/ghost/content/themes && unzip main.zip && chown -R your_admin_username:your_admin_username Casper-main" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Restart Ghost to recognize new theme
-ansible all -i inventory -m shell -a "sudo systemctl restart ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo systemctl restart ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ## Security Enhancements
@@ -444,38 +552,38 @@ ansible all -i inventory -m shell -a "sudo systemctl restart ghost_homedevbox-co
 
 ```bash
 # Stop Ghost service
-ansible all -i inventory -m shell -a "sudo systemctl stop ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo systemctl stop ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Update Ghost
-ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost update" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "cd /var/www/ghost && ghost update" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Start Ghost service
-ansible all -i inventory -m shell -a "sudo systemctl start ghost_homedevbox-com" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo systemctl start ghost_your-domain-com" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ### Database Backup
 
 ```bash
 # MySQL backup
-ansible all -i inventory -m shell -a "mysqldump -u root -proot_password_123 ghost_production | gzip > /tmp/ghost-db-backup-$(date +%Y%m%d-%H%M%S).sql.gz" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "mysqldump -u root -pyour_secure_root_password ghost_production | gzip > /tmp/ghost-db-backup-$(date +%Y%m%d-%H%M%S).sql.gz" --private-key ~/.ssh/your_private_key -u your_admin_username
 
 # Content backup
-ansible all -i inventory -m shell -a "sudo tar -czf /tmp/ghost-content-backup-$(date +%Y%m%d-%H%M%S).tar.gz /var/www/ghost/content" --private-key ~/.ssh/do-droplet-key -u akora
+ansible all -i inventory -m shell -a "sudo tar -czf /tmp/ghost-content-backup-$(date +%Y%m%d-%H%M%S).tar.gz /var/www/ghost/content" --private-key ~/.ssh/your_private_key -u your_admin_username
 ```
 
 ---
 
 ## 📋 Command Pattern Summary
 
-**Phase 1 (Fresh Install)**: `ansible-playbook ... --private-key ~/.ssh/do-droplet-key`
+**Phase 1 (Fresh Install)**: `ansible-playbook ... --private-key ~/.ssh/your_private_key`
 
-**Phase 2 (Post-Hardening)**: `ansible ... --private-key ~/.ssh/do-droplet-key -u akora`
+**Phase 2 (Post-Hardening)**: `ansible ... --private-key ~/.ssh/your_private_key -u your_admin_username`
 
-**For Ghost operations**: `ansible ... --private-key ~/.ssh/do-droplet-key -u akora`
+**For Ghost operations**: `ansible ... --private-key ~/.ssh/your_private_key -u your_admin_username`
 
 ### ⚠️ Critical Ghost Notes
 
-**Ghost CLI**: Always run Ghost CLI commands from the `/var/www/ghost` directory as the `akora` user.
+**Ghost CLI**: Always run Ghost CLI commands from the `/var/www/ghost` directory as the `your_admin_username` user.
 
 **Service Management**: Use `sudo systemctl` commands for managing the Ghost service.
 
@@ -483,10 +591,10 @@ ansible all -i inventory -m shell -a "sudo tar -czf /tmp/ghost-content-backup-$(
 
 ```bash
 # ✅ CORRECT - Ghost CLI commands
-ansible ... -u akora -m shell -a "cd /var/www/ghost && ghost version"
+ansible ... -u your_admin_username -m shell -a "cd /var/www/ghost && ghost version"
 
 # ✅ CORRECT - Service management
-ansible ... -u akora -m shell -a "sudo systemctl restart ghost_homedevbox-com"
+ansible ... -u your_admin_username -m shell -a "sudo systemctl restart ghost_your-domain-com"
 ```
 
 ---
@@ -499,24 +607,24 @@ ansible ... -u akora -m shell -a "sudo systemctl restart ghost_homedevbox-com"
 
 ```bash
 # Verify Node.js installation
-ansible-playbook -i inventory playbooks/nodejs.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/nodejs.yml --private-key ~/.ssh/your_private_key
 
 # Verify MySQL database
-ansible-playbook -i inventory playbooks/mysql.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/mysql.yml --private-key ~/.ssh/your_private_key
 
 # Verify Nginx reverse proxy
-ansible-playbook -i inventory playbooks/nginx.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/nginx.yml --private-key ~/.ssh/your_private_key
 
 # Verify complete Ghost setup
-ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/your_private_key
 ```
 
 ### Manual Verification
 
-1. **Ghost Admin Setup**: Visit `https://homedevbox.com/ghost/` to create your admin account (required manual step)
+1. **Ghost Admin Setup**: Visit `https://your-domain.com/ghost/` to create your admin account (required manual step)
 2. **Blog Frontend**: Visit `http://YOUR_SERVER_IP` to see your blog
-3. **Service Status**: Check `systemctl status ghost_homedevbox-com`
-4. **Logs**: Monitor with `journalctl -u ghost_homedevbox-com -f`
+3. **Service Status**: Check `systemctl status ghost_your-domain-com`
+4. **Logs**: Monitor with `journalctl -u ghost_your-domain-com -f`
 
 ---
 
@@ -524,20 +632,20 @@ ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/do-drople
 
 ```bash
 # 1. Initial setup
-ansible-playbook -i inventory playbooks/baseline.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/baseline.yml --private-key ~/.ssh/your_private_key
 
 # 2. Install stack
-ansible-playbook -i inventory playbooks/mysql.yml --private-key ~/.ssh/do-droplet-key
-ansible-playbook -i inventory playbooks/nodejs.yml --private-key ~/.ssh/do-droplet-key
-ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/do-droplet-key
-ansible-playbook -i inventory playbooks/nginx.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/mysql.yml --private-key ~/.ssh/your_private_key
+ansible-playbook -i inventory playbooks/nodejs.yml --private-key ~/.ssh/your_private_key
+ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/your_private_key
+ansible-playbook -i inventory playbooks/nginx.yml --private-key ~/.ssh/your_private_key
 
 # 3. Security hardening
-ansible-playbook -i inventory playbooks/firewall.yml --private-key ~/.ssh/do-droplet-key
-ansible-playbook -i inventory playbooks/ssh-security.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/firewall.yml --private-key ~/.ssh/your_private_key
+ansible-playbook -i inventory playbooks/ssh-security.yml --private-key ~/.ssh/your_private_key
 
 # 4. Verify deployment (optional)
-ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/do-droplet-key
+ansible-playbook -i inventory playbooks/ghost.yml --private-key ~/.ssh/your_private_key
 ```
 
 **🎉 Your Ghost blog is ready at `http://YOUR_SERVER_IP`!**

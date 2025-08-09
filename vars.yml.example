@@ -1,5 +1,6 @@
 # General settings
 ADMIN_USER: your_username
 
-# SSH public key for the admin user
+# SSH configuration for the admin user
 SSH_PUBLIC_KEY: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIYourPublicKeyHere your_email@example.com"
+SSH_PRIVATE_KEY_PATH: "~/.ssh/your_private_key"
